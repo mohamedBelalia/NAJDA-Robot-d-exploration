@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NAJDA · Centre de contrôle</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">N</div>
+    <div>
+      <div class="brand-name">NAJDA</div>
+      <div class="brand-sub">Robot d'exploration et d'assistance</div>
+    </div>
+  </div>
+  <div class="chips">
+    <span class="chip" id="chipMode">Mode —</span>
+    <span class="chip" id="chipState">—</span>
+    <span class="chip" id="chipAI">IA —</span>
+    <span class="chip" id="chipMail">Email —</span>
+  </div>
+  <div class="conn"><span class="dot" id="connDot"></span><span id="connText">Connexion…</span></div>
+</header>
+
+<!-- ===== BANDEAU VICTIME ===== -->
+<div class="victim-banner hidden" id="victimBanner" role="alert">
+  <a id="victimLink" target="_blank"><img id="victimImg" alt="Photo de la personne détectée"></a>
+  <div class="vb-text">
+    <div class="vb-title">Personne détectée</div>
+    <div class="vb-sub" id="victimSub">—</div>
+  </div>
+  <button class="btn btn-light" id="victimAck">✓ Prise en charge · reprendre</button>
+</div>
+
+<!-- ===== BARRE MISSION ===== -->
+<section class="mission">
+  <div class="kpi"><span>Durée de la mission</span><b id="kTime">—</b></div>
+  <div class="kpi red"><span>Personnes détectées</span><b id="kVictims">0</b></div>
+  <div class="kpi orange"><span>Alertes feu</span><b id="kDangers">0</b></div>
+  <div class="kpi"><span>Obstacles évités</span><b id="kObstacles">0</b></div>
+  <div class="kpi"><span>Demi-tours</span><b id="kUturns">0</b></div>
+  <div class="kpi"><span>Emails envoyés</span><b id="kMails">0</b></div>
+  <div class="mission-actions">
+    <a class="btn btn-primary" href="/api/logs.csv" id="csvBtn">⬇ Journal CSV</a>
+    <button class="btn" id="newMission" title="Archive le journal et remet les compteurs à zéro">Nouvelle mission</button>
+  </div>
+</section>
+
+<main class="grid">
+
+  <!-- ===== CAMÉRA ===== -->
+  <section class="card span-8">
+    <div class="card-head">
+      <h2><i>📷</i> Caméra & détection de personnes</h2>
+      <div class="head-actions">
+        <button class="btn sm" id="photoBtn">📸 Photo</button>
+        <button class="btn btn-ghost sm" id="camReload" title="Relancer la vidéo">↻</button>
+      </div>
+    </div>
+    <div class="stage" id="stage">
+      <div class="stage-msg" id="stageMsg">Connexion à la caméra…</div>
+      <img id="camImg" alt="Flux vidéo du robot" class="hidden">
+      <canvas id="overlay"></canvas>
+      <span class="badge live hidden" id="liveBadge">● EN DIRECT</span>
+      <span class="badge ai hidden" id="aiBadge">IA</span>
+      <span class="badge det hidden" id="detBadge">Personne</span>
+      <span class="badge mode hidden" id="modeBadge">AUTO</span>
+    </div>
+    <div class="toolbar">
+      <span class="tb-label">Orientation de l'image</span>
+      <div class="seg" id="rotSeg">
+        <button data-rot="0">0°</button><button data-rot="90">90°</button>
+        <button data-rot="180">180°</button><button data-rot="270">270°</button>
+      </div>
+      <label class="switch"><input type="checkbox" id="mirror"><span></span>Miroir</label>
+      <span class="tb-hint" id="camInfo"></span>
+    </div>
+  </section>
+
+  <!-- ===== PILOTAGE ===== -->
+  <section class="card span-4">
+    <div class="card-head"><h2><i>🎮</i> Pilotage</h2></div>
+    <div class="seg seg-full big" id="modeSeg">
+      <button data-mode="manual">✋ Manuel</button>
+      <button data-mode="auto">🤖 Automatique</button>
+    </div>
+    <div class="state" id="state">—</div>
+    <p class="decision" id="decision"></p>
+
+    <div id="manualBox">
+      <div class="pad" id="pad">
+        <button class="up" data-cmd="forward" aria-label="Avancer">▲</button>
+        <button class="left" data-cmd="left" aria-label="Tourner à gauche">◀</button>
+        <button class="stop" data-cmd="stop">STOP</button>
+        <button class="right" data-cmd="right" aria-label="Tourner à droite">▶</button>
+        <button class="down" data-cmd="backward" aria-label="Reculer">▼</button>
+      </div>
+      <p class="hint">Maintenir appuyé · clavier : flèches ou Z Q S D · espace = stop</p>
+      <div class="sub-label">Orienter le capteur de distance</div>
+      <div class="seg seg-full" id="lookSeg">
+        <button data-dir="left">◀ Gauche</button><button data-dir="center">Centre</button>
+        <button data-dir="right">Droite ▶</button><button data-dir="scan">Balayer</button>
+      </div>
+    </div>
+
+    <div id="autoBox" class="auto-box hidden">
+      <div class="auto-line"><span>Le robot explore seul.</span><b id="autoMotion">—</b></div>
+      <div class="sub-label">Vitesse réelle des moteurs</div>
+      <div class="bar big"><div id="driveBar"></div></div>
+      <ul class="auto-rules">
+        <li>Ralentit à moins de <b id="rSlow">—</b> d'un obstacle</li>
+        <li>Obstacle à <b id="rSafe">—</b> ou robot coincé → regarde à gauche et à droite</li>
+        <li>Ne recule jamais si un obstacle est derrière</li>
+        <li>Feu → quitte la zone · Personne → s'arrête et envoie un email</li>
+      </ul>
+    </div>
+
+    <div class="slider-row">
+      <span>Vitesse max</span>
+      <input type="range" id="speed" min="0.3" max="1" step="0.05">
+      <strong id="speedVal">—</strong>
+    </div>
+
+    <button class="estop" id="estop">ARRÊT D'URGENCE</button>
+  </section>
+
+  <!-- ===== CAPTEURS ===== -->
+  <section class="card span-4">
+    <div class="card-head"><h2><i>📡</i> Capteurs</h2></div>
+    <div class="distance" id="distance">
+      <div class="dist-top"><span id="distLabel">Distance (devant)</span><b id="distVal">—</b></div>
+      <div class="bar"><div id="distBar"></div></div>
+    </div>
+    <div class="sensor-list" id="sensorList"></div>
+    <p class="hint left">« Inverser » si un capteur affiche l'alerte alors que tout est normal.</p>
+  </section>
+
+  <!-- ===== RADAR ===== -->
+  <section class="card span-4">
+    <div class="card-head"><h2><i>🧭</i> Radar</h2><span class="tag" id="scanTime">—</span></div>
+    <svg class="radar" viewBox="0 0 440 268" role="img" aria-label="Vue radar">
+      <g id="grid"></g><g id="rays"></g>
+      <line id="beam" x1="220" y1="230" x2="220" y2="40" stroke-width="3" stroke-linecap="round"/>
+      <circle id="beamDot" cx="220" cy="40" r="6"/>
+      <rect x="200" y="222" width="40" height="20" rx="5" class="robot-chip"/>
+      <text x="220" y="236" text-anchor="middle" font-size="10" class="robot-txt">robot</text>
+      <rect id="rearZone" x="196" y="246" width="48" height="16" rx="5"/>
+      <text id="rearTxt" x="220" y="257.5" text-anchor="middle" font-size="9.5">arrière</text>
+    </svg>
+    <div class="readouts">
+      <div class="ro" id="ro-left"><span>Gauche</span><b>—</b></div>
+      <div class="ro" id="ro-center"><span>Centre</span><b>—</b></div>
+      <div class="ro" id="ro-right"><span>Droite</span><b>—</b></div>
+    </div>
+    <div class="stats">
+      <div><b id="st-scans">0</b><span>Balayages</span></div>
+      <div><b id="st-stuck">0</b><span>Coincé</span></div>
+      <div><b id="st-rear">0</b><span>Reculs évités</span></div>
+    </div>
+  </section>
+
+  <!-- ===== IA ===== -->
+  <section class="card span-4">
+    <div class="card-head">
+      <h2><i>🧠</i> IA · détection de personnes</h2>
+      <label class="switch"><input type="checkbox" id="aiEnabled"><span></span></label>
+    </div>
+    <div class="ai-model" id="aiModel">—</div>
+    <div class="kpis">
+      <div><b id="aiFps">—</b><span>img / s</span></div>
+      <div><b id="aiLat">—</b><span>latence ms</span></div>
+      <div><b id="aiBest">—</b><span>confiance</span></div>
+      <div><b id="aiCount">0</b><span>analyses</span></div>
+    </div>
+    <div class="slider-row">
+      <span>Seuil</span>
+      <input type="range" id="aiThr" min="0.3" max="0.9" step="0.05">
+      <strong id="aiThrVal">—</strong>
+    </div>
+    <div class="sub-label">Jeu de test (métriques du rapport)</div>
+    <div class="dataset">
+      <button class="btn" data-label="person">+ Avec personne <b id="dsPerson">0</b></button>
+      <button class="btn" data-label="no_person">+ Sans personne <b id="dsNo">0</b></button>
+    </div>
+    <p class="hint">Évaluer ensuite : <code>python evaluate_ai.py</code></p>
+  </section>
+
+  <!-- ===== VICTIMES ===== -->
+  <section class="card span-4">
+    <div class="card-head"><h2><i>🧍</i> Personnes détectées</h2><span class="tag" id="victimCount"></span></div>
+    <ul class="victims" id="victims"></ul>
+  </section>
+
+  <!-- ===== EMAIL ===== -->
+  <section class="card span-4">
+    <div class="card-head"><h2><i>✉️</i> Alertes par email</h2>
+      <label class="switch"><input type="checkbox" id="mailEnabled"><span></span></label>
+    </div>
+    <div class="mail-to" id="mailTo">—</div>
+    <div class="checks">
+      <label class="check"><input type="checkbox" id="mailVictim"> Personne détectée (avec photo)</label>
+      <label class="check"><input type="checkbox" id="mailDanger"> Feu détecté (avec photo)</label>
+    </div>
+    <div class="mail-last" id="mailLast">Aucun email envoyé pour l'instant</div>
+    <div class="stats two">
+      <div><b id="mailSent">0</b><span>Envoyés</span></div>
+      <div><b id="mailFailed">0</b><span>Échecs</span></div>
+    </div>
+    <button class="btn full" id="mailTest">Envoyer un email de test</button>
+  </section>
+
+  <!-- ===== PHOTOS ===== -->
+  <section class="card span-4">
+    <div class="card-head"><h2><i>🖼️</i> Photos</h2><span class="tag">clic = agrandir</span></div>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <!-- ===== JOURNAL ===== -->
+  <section class="card span-12">
+    <div class="card-head wrap">
+      <h2><i>📋</i> Journal de mission <span class="tag" id="logCount"></span></h2>
+      <div class="seg" id="logFilter">
+        <button data-f="all" class="active">Tout</button>
+        <button data-f="alert">Alertes</button>
+        <button data-f="victime">Personnes</button>
+        <button data-f="décision">Décisions</button>
+        <button data-f="obstacle">Obstacles</button>
+        <button data-f="email">Emails</button>
+      </div>
+      <div class="head-actions">
+        <a class="btn btn-primary sm" href="/api/logs.csv">⬇ Télécharger CSV</a>
+        <select id="archives" class="select"><option value="">Missions précédentes…</option></select>
+      </div>
+    </div>
+    <div class="log-wrap">
+      <table class="log">
+        <thead><tr><th>Heure</th><th>Type</th><th>Événement</th><th>Photo</th></tr></thead>
+        <tbody id="log"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- ===== VISIONNEUSE ===== -->
+<div class="lightbox hidden" id="lightbox">
+  <img id="lbImg" alt="Photo agrandie">
+  <div class="lb-bar"><span id="lbName"></span><a id="lbOpen" target="_blank" class="btn sm">Ouvrir</a>
+    <button class="btn sm" id="lbClose">Fermer ✕</button></div>
+</div>
+
+<script>const CFG = {{ config_json | safe }};</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
