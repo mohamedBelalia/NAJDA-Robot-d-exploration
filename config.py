@@ -119,7 +119,7 @@ AI = {
 # ------------------------------------------------------------
 EMAIL = {
     "enabled": True,
-    "api_key": os.environ.get("RESEND_API_KEY", "re_MRy8qXtQ_Ks5QJ6ZhNyrAa4o1HG1BseqT"),
+    "api_key": os.environ.get("RESEND_API_KEY", "we_got_it_from_resend_platform"),
     "from": "NAJDA Robot <onboarding@resend.dev>",
     "to": "mohamedbelaliap@gmail.com",
     "on_victim": True,      # email quand une personne est détectée
